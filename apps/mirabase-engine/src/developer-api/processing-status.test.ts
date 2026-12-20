@@ -160,6 +160,37 @@ describe("status by version: visibility", () => {
   })
 })
 
+describe("status by version: a step not set up on this deployment", () => {
+  // The version row as `blockLeasedJob` leaves it (`not_configured:<slot>`), and as versions blocked before the slot was
+  // recorded still carry it (`NOT_CONFIGURED_VERSION_ERROR`).
+  async function blocked(w: WebhookWorld, path: string, error: string): Promise<Json> {
+    const write = await w.files.write(path, "blocked")
+    await processUntilIdle(w.fixture.engine)
+    await w.fixture.admin.query(
+      "UPDATE versions SET status = 'failed', error = $1, error_code = 'not_configured' WHERE id = $2",
+      [error, write.version_id],
+    )
+    return body<Json>(await versionStatus(w, write.version_id))
+  }
+
+  test.each([
+    ["image text recognition", "ocr", /^Text recognition for images is not set up on this deployment\./u],
+    ["speech recognition", "asr", /^Speech recognition is not set up on this deployment\./u],
+  ])("%s: the error names the missing step", async (_name, slot, message) => {
+    const w = await open(FILE_ENV)
+    const status = await blocked(w, `/blocked/${slot}.md`, `not_configured:${slot}`)
+    expect(status).toMatchObject({ state: "failed", terminal: true, error: { code: "not_configured", message: expect.stringMatching(message) } })
+  })
+
+  test("a version stored with the old slot-less error keeps the generic message", async () => {
+    const w = await open(FILE_ENV)
+    const status = await blocked(w, "/blocked/legacy.md", "not_configured: the required recognition capability is not enabled in this deployment")
+    expect(status).toMatchObject({
+      state: "failed", error: { code: "not_configured", message: expect.stringMatching(/^A processing step this content needs is not set up on this deployment\./u) },
+    })
+  })
+})
+
 describe("edits interleaved with processing", () => {
   test("a second version arriving before the first is processed leaves the first in a final state (superseded, discarded, or processed and not current), never accepted", async () => {
     const w = await open(FILE_ENV)

@@ -84,6 +84,19 @@ describe("writeStatusOf", () => {
     expect(old).toMatchObject({ state: "failed", retryable: false, error: { code: "job_failed" } })
   })
 
+  test("failed on a step not set up: the message names the step; the old slot-less stored string keeps the generic message", () => {
+    const ocr = writeStatusOf(facts({ versionStatus: "failed", versionError: "not_configured:ocr", active: [] }))
+    expect(ocr.error?.code).toBe("not_configured")
+    expect(ocr.error?.message).toMatch(/^Text recognition for images is not set up on this deployment\./u)
+    const asr = writeStatusOf(facts({ versionStatus: "failed", versionError: "not_configured:asr", active: [] }))
+    expect(asr.error?.code).toBe("not_configured")
+    expect(asr.error?.message).toMatch(/^Speech recognition is not set up on this deployment\./u)
+    // `NOT_CONFIGURED_VERSION_ERROR` (jobs/transitions.ts), as stored on versions before the slot was recorded.
+    const legacy = writeStatusOf(facts({ versionStatus: "failed", versionError: "not_configured: the required recognition capability is not enabled in this deployment", active: [] }))
+    expect(legacy.error?.code).toBe("not_configured")
+    expect(legacy.error?.message).toMatch(/^A processing step this content needs is not set up on this deployment\./u)
+  })
+
   test("one reprocess increments attempt (main-chain jobs retired as dead without a reason)", () => {
     expect(writeStatusOf(facts({ failures: [{ stage: "parse", status: "dead", deadReason: null }] })).attempt).toBe(2)
     // A job killed by the watchdog (with a reason) is not a reprocess.

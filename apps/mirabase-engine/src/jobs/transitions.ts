@@ -331,12 +331,20 @@ export async function failLeasedJob(db: Db, lease: JobLease, error: Error): Prom
 }
 
 /**
- * Self-describing string that `blockLeasedJob` writes to `versions.error`. The machine prefix `not_configured:` lets
- * the existing prefix extraction (`errorCode()` in entry-store.ts and job-routes.ts) produce
- * `error_code:"not_configured"`; the rest is for people. It carries no slot: `jobs.error` (`not_configured:<slot>`) and
- * `processing_runs.error_code` (`NOT_CONFIGURED:<slot>`) already record it.
+ * Slot-less string for `versions.error` when the missing step is not known: `reconcileNotConfiguredVersions` writes
+ * it, and versions blocked before `blockLeasedJob` recorded the slot still carry it. The machine prefix
+ * `not_configured:` lets the existing prefix extraction (`errorCode()` in entry-store.ts and job-routes.ts) produce
+ * `error_code:"not_configured"`; `/v2` shows the generic not-configured message for it (`developer-failure.ts`).
  */
 export const NOT_CONFIGURED_VERSION_ERROR = "not_configured: the required recognition capability is not enabled in this deployment"
+
+/**
+ * What `blockLeasedJob` writes to both `jobs.error` and `versions.error`: the slot lets `/v2` name the missing step
+ * (`developer-failure.ts`), on the version status as well as on the job.
+ */
+function notConfiguredError(slot: CapabilitySlot): string {
+  return `not_configured:${slot}`
+}
 
 export async function blockLeasedJob(
   db: Db,
@@ -361,13 +369,13 @@ export async function blockLeasedJob(
           AND status = 'running'
           AND lease_expires_at > clock_timestamp()
         RETURNING id`,
-      [lease.id, lease.leaseToken, `not_configured:${slot}`],
+      [lease.id, lease.leaseToken, notConfiguredError(slot)],
     )
     if (result.rows[0] === undefined) return false
     await finishLeaseRun(tx, lease, { status: "not_configured", errorCode: `NOT_CONFIGURED:${slot}` })
     // The version is ended in the same transaction, as in `failLeasedJob`. Otherwise it would stay in `processing`
     // forever and `retryEntry` would refuse it as not failed.
-    deadLettered = await applyTerminalFailure(tx, lease, NOT_CONFIGURED_VERSION_ERROR, editing)
+    deadLettered = await applyTerminalFailure(tx, lease, notConfiguredError(slot), editing)
     return true
   })
   if (deadLettered) projectionOutboxDead.inc()

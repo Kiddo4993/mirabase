@@ -199,7 +199,8 @@ test("blocks a not configured provider without retry burn", async () => {
       [job.rows[0]?.version_id ?? ""],
     )
     expect(version.rows[0]?.status).not.toBe("processing")
-    expect(version.rows[0]).toEqual({ status: "failed", error: NOT_CONFIGURED_VERSION_ERROR })
+    // The version names the missing step, as the job does, so its status can say which step is not set up.
+    expect(version.rows[0]).toEqual({ status: "failed", error: "not_configured:structured_text_vision" })
   } finally {
     await engine.db.close()
     rmSync(l0Dir, { recursive: true, force: true })

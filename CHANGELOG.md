@@ -49,6 +49,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- `GET /v2/versions/{id}/status` for a version blocked on a missing recognition step says which one ("Text recognition for images is not set up on this deployment." or "Speech recognition is not set up on this deployment."), as the job does; versions blocked earlier keep the generic message.
 - CLI: `MIRABASE_API_URL` refuses query strings, fragments, link-local and unspecified addresses, and treats numeric
   IPv4 forms (`134744072`, `127.1`) as the addresses they are.
 - CLI: `Retry-After` parsing trims whitespace, accepts fractional seconds (`1.5`) and HTTP-date values, ignores
